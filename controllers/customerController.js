@@ -1,18 +1,11 @@
 import { Op } from "sequelize";
 import { sequelize } from "../models/db.js";
-import { QueueEntry, QueueStatusHistory } from "../models/queueModel.js";
-
-let queueTablesReady;
-
-const ensureQueueTables = () => {
-  if (!queueTablesReady) {
-    queueTablesReady = sequelize.sync().catch((error) => {
-      queueTablesReady = undefined;
-      throw error;
-    });
-  }
-  return queueTablesReady;
-};
+import {
+  Prescription,
+  PrescriptionItem,
+  QueueEntry,
+  QueueStatusHistory
+} from "../models/queueModel.js";
 
 const startOfToday = () => {
   const now = new Date();
@@ -27,98 +20,136 @@ const queueDateStamp = () => {
   return `${year}${month}${day}`;
 };
 
-const statusDetails = {
-  WAITING: {
-    label: "Waiting",
-    message: "Your ticket is in line. Please wait for your number to be called.",
-    color: "amber"
-  },
-  CALLED: {
-    label: "Now called",
-    message: "Your number has been called. Please proceed to the pharmacy counter.",
-    color: "emerald"
-  },
-  SKIPPED: {
-    label: "Skipped",
-    message: "Your number was skipped. Please ask pharmacy staff for assistance.",
-    color: "rose"
-  },
-  PROCESSING: {
-    label: "In service",
-    message: "The pharmacy team is assisting you.",
-    color: "blue"
-  },
-  READY: {
-    label: "Ready",
-    message: "Your order is ready. Please follow the pharmacy team's instructions.",
-    color: "emerald"
-  },
-  COMPLETED: {
-    label: "Completed",
-    message: "Your pharmacy visit is complete. Thank you.",
-    color: "slate"
-  },
-  CANCELLED: {
-    label: "Cancelled",
-    message: "This ticket has been cancelled. Please contact pharmacy staff if you need help.",
-    color: "slate"
-  }
+const normalizeList = (value) => {
+  if (value === undefined) return [];
+  return (Array.isArray(value) ? value : [value]).map((item) =>
+    String(item || "").trim()
+  );
 };
 
-const getCustomerTicket = async (ticketNumber) => {
-  if (!ticketNumber) return null;
+const parsePrescription = (body) => {
+  const doctorName = String(body.doctorName || "").trim();
+  const diagnosis = String(body.diagnosis || "").trim();
+  const prescriptionDate = String(body.prescriptionDate || "").trim();
+  const medicineNames = normalizeList(body.medicineName);
+  const dosages = normalizeList(body.dosage);
+  const quantities = normalizeList(body.quantity);
+  const instructions = normalizeList(body.instructions);
 
-  const ticket = await QueueEntry.findOne({
-    where: { queueNumber: ticketNumber }
-  });
+  if (!doctorName || doctorName.length > 120) {
+    return { error: "Enter the prescriber’s name (up to 120 characters)." };
+  }
+  if (diagnosis.length > 500) {
+    return { error: "The diagnosis must be 500 characters or fewer." };
+  }
 
-  if (!ticket) return { notFound: true };
+  const [, yearText, monthText, dayText] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(
+    prescriptionDate
+  ) || [];
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  if (
+    Number.isNaN(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== prescriptionDate ||
+    prescriptionDate > today
+  ) {
+    return { error: "Enter a valid prescription date that is not in the future." };
+  }
+
+  const itemCount = Math.max(
+    medicineNames.length,
+    dosages.length,
+    quantities.length,
+    instructions.length
+  );
+  if (itemCount < 1 || itemCount > 20) {
+    return { error: "Add between 1 and 20 prescription items." };
+  }
+
+  const items = [];
+  for (let index = 0; index < itemCount; index += 1) {
+    const medicineName = medicineNames[index] || "";
+    const dosage = dosages[index] || "";
+    const quantityText = quantities[index] || "";
+    const quantity = Number(quantityText);
+    const itemInstructions = instructions[index] || "";
+
+    if (!medicineName || medicineName.length > 120) {
+      return { error: `Enter a medicine name (up to 120 characters) for item ${index + 1}.` };
+    }
+    if (!dosage || dosage.length > 100) {
+      return { error: `Enter a dosage (up to 100 characters) for item ${index + 1}.` };
+    }
+    if (!/^\d+$/.test(quantityText) || !Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000) {
+      return { error: `Enter a quantity from 1 to 10,000 for item ${index + 1}.` };
+    }
+    if (itemInstructions.length > 300) {
+      return { error: `Instructions must be 300 characters or fewer for item ${index + 1}.` };
+    }
+
+    items.push({
+      medicineName,
+      dosage,
+      quantity,
+      instructions: itemInstructions || null
+    });
+  }
 
   return {
-    ...ticket.get({ plain: true }),
-    ...(statusDetails[ticket.status] || statusDetails.WAITING)
+    value: {
+      doctorName,
+      diagnosis: diagnosis || null,
+      prescriptionDate,
+      items
+    }
   };
+};
+
+const renderCustomerPage = async (req, res, statusCode = 200) => {
+  await sequelize.sync();
+  const queues = await QueueEntry.findAll({
+    where: {
+      createdAt: { [Op.gte]: startOfToday() },
+      status: { [Op.in]: ["WAITING", "CALLED", "PROCESSING", "READY"] }
+    },
+    attributes: ["queueNumber", "status"],
+    order: [["createdAt", "ASC"]]
+  });
+
+  const ticketNumber = String(req.query.ticket || "").trim().toUpperCase();
+  let ticket = null;
+  if (ticketNumber && /^[A-Z0-9-]{1,20}$/.test(ticketNumber)) {
+    const record = await QueueEntry.findOne({
+      where: { queueNumber: ticketNumber },
+      attributes: ["queueNumber", "status"]
+    });
+    ticket = record
+      ? { queueNumber: record.queueNumber, status: record.status }
+      : { notFound: true, queueNumber: ticketNumber };
+  }
+
+  res.status(statusCode).render("customer", {
+    title: "Pharmacy Customer Queue",
+    ticket,
+    queueBoard: queues,
+    waitingCount: queues.filter((queue) => queue.status === "WAITING").length,
+    servingCount: queues.filter((queue) =>
+      ["CALLED", "PROCESSING", "READY"].includes(queue.status)
+    ).length
+  });
 };
 
 export const customerPage = async (req, res) => {
   try {
-    await ensureQueueTables();
-
-    const queues = await QueueEntry.findAll({
-      where: {
-        createdAt: { [Op.gte]: startOfToday() },
-        status: { [Op.in]: ["WAITING", "CALLED", "PROCESSING", "READY"] }
-      },
-      attributes: ["queueNumber", "status", "createdAt"],
-      order: [
-        ["isPriority", "DESC"],
-        ["createdAt", "ASC"],
-        ["id", "ASC"]
-      ]
-    });
-    const ticketNumber = String(req.query.ticket || "").trim().toUpperCase();
-    const ticket = /^[A-Z0-9-]{1,20}$/.test(ticketNumber)
-      ? await getCustomerTicket(ticketNumber)
-      : ticketNumber
-        ? { notFound: true }
-        : null;
-
-    res.render("customer", {
-      title: "Customer Queue",
-      ticket,
-      queueBoard: queues.map((queue) => ({
-        queueNumber: queue.queueNumber,
-        status: statusDetails[queue.status]?.label || queue.status
-      })),
-      waitingCount: queues.filter((queue) => queue.status === "WAITING").length,
-      servingCount: queues.filter((queue) =>
-        ["CALLED", "PROCESSING", "READY"].includes(queue.status)
-      ).length
-    });
+    await renderCustomerPage(req, res);
   } catch (error) {
     console.error("Could not load the customer queue:", error);
     res.status(503).render("customer", {
-      title: "Customer Queue",
+      title: "Pharmacy Customer Queue",
       queueBoard: [],
       waitingCount: 0,
       servingCount: 0,
@@ -129,24 +160,47 @@ export const customerPage = async (req, res) => {
 
 export const createCustomerTicket = async (req, res) => {
   const customerName = String(req.body.customerName || "").trim();
+  const hasPrescription = req.body.hasPrescription === "on";
 
   if (!customerName || customerName.length > 80) {
     req.flash("error_msg", "Enter your name using no more than 80 characters.");
     return res.redirect("/customer");
   }
 
+  const prescription = hasPrescription ? parsePrescription(req.body) : null;
+  if (prescription?.error) {
+    req.flash("error_msg", prescription.error);
+    return res.redirect("/customer");
+  }
+
   try {
-    await ensureQueueTables();
+    await sequelize.sync();
     const ticketNumber = await sequelize.transaction(async (transaction) => {
       const ticket = await QueueEntry.create({
         queueNumber: null,
         customerName,
-        isPriority: false,
+        hasPrescription,
         status: "WAITING"
       }, { transaction });
 
       const number = `P-${queueDateStamp()}-${String(ticket.id).padStart(3, "0")}`;
       await ticket.update({ queueNumber: number }, { transaction });
+      if (prescription) {
+        const prescriptionRecord = await Prescription.create({
+          queueEntryId: ticket.id,
+          doctorName: prescription.value.doctorName,
+          diagnosis: prescription.value.diagnosis,
+          prescriptionDate: prescription.value.prescriptionDate,
+          status: "PENDING"
+        }, { transaction });
+        await PrescriptionItem.bulkCreate(
+          prescription.value.items.map((item) => ({
+            ...item,
+            prescriptionId: prescriptionRecord.id
+          })),
+          { transaction }
+        );
+      }
       await QueueStatusHistory.create({
         queueEntryId: ticket.id,
         fromStatus: null,

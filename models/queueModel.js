@@ -11,7 +11,7 @@ export const QueueEntry = sequelize.define("QueueEntry", {
     type: DataTypes.STRING(80),
     allowNull: false
   },
-  isPriority: {
+  hasPrescription: {
     type: DataTypes.BOOLEAN,
     allowNull: false,
     defaultValue: false
@@ -20,7 +20,6 @@ export const QueueEntry = sequelize.define("QueueEntry", {
     type: DataTypes.ENUM(
       "WAITING",
       "CALLED",
-      "SKIPPED",
       "PROCESSING",
       "READY",
       "COMPLETED",
@@ -29,11 +28,6 @@ export const QueueEntry = sequelize.define("QueueEntry", {
     allowNull: false,
     defaultValue: "WAITING"
   }
-}, {
-  indexes: [
-    { fields: ["status", "createdAt"] },
-    { fields: ["isPriority", "status"] }
-  ]
 });
 
 export const QueueStatusHistory = sequelize.define("QueueStatusHistory", {
@@ -45,6 +39,62 @@ export const QueueStatusHistory = sequelize.define("QueueStatusHistory", {
     type: DataTypes.STRING(20),
     allowNull: false
   }
+});
+
+export const Prescription = sequelize.define("Prescription", {
+  doctorName: {
+    type: DataTypes.STRING(120),
+    allowNull: false
+  },
+  diagnosis: {
+    type: DataTypes.STRING(500),
+    allowNull: true
+  },
+  prescriptionDate: {
+    type: DataTypes.DATEONLY,
+    allowNull: false
+  },
+  status: {
+    type: DataTypes.ENUM("PENDING", "VERIFIED", "REJECTED"),
+    allowNull: false,
+    defaultValue: "PENDING"
+  }
+});
+
+export const PrescriptionItem = sequelize.define("PrescriptionItem", {
+  medicineName: {
+    type: DataTypes.STRING(120),
+    allowNull: false
+  },
+  dosage: {
+    type: DataTypes.STRING(100),
+    allowNull: false
+  },
+  quantity: {
+    type: DataTypes.INTEGER.UNSIGNED,
+    allowNull: false
+  },
+  instructions: {
+    type: DataTypes.STRING(300),
+    allowNull: true
+  }
+});
+
+QueueEntry.hasOne(Prescription, {
+  as: "prescription",
+  foreignKey: { name: "queueEntryId", allowNull: false }
+});
+Prescription.belongsTo(QueueEntry, {
+  as: "queue",
+  foreignKey: { name: "queueEntryId", allowNull: false }
+});
+Prescription.hasMany(PrescriptionItem, {
+  as: "items",
+  foreignKey: { name: "prescriptionId", allowNull: false }
+});
+PrescriptionItem.belongsTo(Prescription, {
+  as: "prescription",
+  foreignKey: { name: "prescriptionId", allowNull: false }
 });
 
 QueueEntry.hasMany(QueueStatusHistory, {

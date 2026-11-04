@@ -27,22 +27,34 @@
 import express from "express";
 import {
   callNext,
-  createQueue,
   homePage,
+  prescriptionAction,
   queueAction
 } from "../controllers/homeController.js";
 import {
   createCustomerTicket,
   customerPage
 } from "../controllers/customerController.js";
+import {
+  staffLogin,
+  staffLoginPage,
+  staffLogout
+} from "../controllers/authController.js";
+import {
+  requireStaff,
+  verifyStaffCsrf
+} from "../middleware/requireStaff.js";
 
 const router = express.Router();
 
-router.get("/", homePage);
+router.get("/staff/login", staffLoginPage);
+router.post("/staff/login", staffLogin);
+router.get("/", requireStaff, homePage);
+router.post("/staff/logout", requireStaff, verifyStaffCsrf, staffLogout);
+router.post("/staff/queue/call-next", requireStaff, verifyStaffCsrf, callNext);
+router.post("/staff/queue/:id/:action", requireStaff, verifyStaffCsrf, queueAction);
+router.post("/staff/prescriptions/:id/:action", requireStaff, verifyStaffCsrf, prescriptionAction);
 router.get("/customer", customerPage);
 router.post("/customer/queue", createCustomerTicket);
-router.post("/queue", createQueue);
-router.post("/queue/call-next", callNext);
-router.post("/queue/:id/:action", queueAction);
 
 export default router;
