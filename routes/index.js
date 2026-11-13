@@ -27,11 +27,13 @@
 import express from "express";
 import {
   callNext,
+  dispensePrescriptionItem,
   homePage,
   prescriptionAction,
   queueAction
 } from "../controllers/homeController.js";
 import {
+  checkMedicineMatch,
   createCustomerTicket,
   customerPage
 } from "../controllers/customerController.js";
@@ -41,8 +43,9 @@ import {
   staffLogout
 } from "../controllers/authController.js";
 import {
+  issueCsrfToken,
   requireStaff,
-  verifyStaffCsrf
+  verifyCsrfToken
 } from "../middleware/requireStaff.js";
 
 const router = express.Router();
@@ -50,11 +53,13 @@ const router = express.Router();
 router.get("/staff/login", staffLoginPage);
 router.post("/staff/login", staffLogin);
 router.get("/", requireStaff, homePage);
-router.post("/staff/logout", requireStaff, verifyStaffCsrf, staffLogout);
-router.post("/staff/queue/call-next", requireStaff, verifyStaffCsrf, callNext);
-router.post("/staff/queue/:id/:action", requireStaff, verifyStaffCsrf, queueAction);
-router.post("/staff/prescriptions/:id/:action", requireStaff, verifyStaffCsrf, prescriptionAction);
-router.get("/customer", customerPage);
-router.post("/customer/queue", createCustomerTicket);
+router.post("/staff/logout", requireStaff, verifyCsrfToken, staffLogout);
+router.post("/staff/queue/call-next", requireStaff, verifyCsrfToken, callNext);
+router.post("/staff/queue/:id/:action", requireStaff, verifyCsrfToken, queueAction);
+router.post("/staff/prescriptions/:id/:action", requireStaff, verifyCsrfToken, prescriptionAction);
+router.post("/staff/prescriptions/:id/items/:itemId/dispense", requireStaff, verifyCsrfToken, dispensePrescriptionItem);
+router.get("/customer/medicines/check", checkMedicineMatch);
+router.get("/customer", issueCsrfToken, customerPage);
+router.post("/customer/queue", verifyCsrfToken, createCustomerTicket);
 
 export default router;

@@ -22,6 +22,9 @@
     {{#each error_msg}}
       <div role="alert" class="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-rose-900">{{this}}</div>
     {{/each}}
+    {{#if erpInventoryUnavailable}}
+      <p role="alert" class="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">ERP inventory could not be checked. Prescription medicine matches are unavailable, and items cannot be marked prepared until the ERP connection is working.</p>
+    {{/if}}
     {{#if loadError}}
       <div role="alert" class="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-rose-900">{{loadError}}</div>
     {{/if}}
@@ -66,6 +69,9 @@
                   <div class="flex flex-wrap items-center gap-2">
                     <h3 class="text-lg font-bold tracking-wide">{{queueNumber}}</h3>
                     <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">{{status}}</span>
+                    {{#if isPriority}}
+                      <span class="rounded-full bg-violet-100 px-3 py-1 text-xs font-semibold text-violet-900">Priority</span>
+                    {{/if}}
                     {{#if hasPrescription}}
                       <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-950">Prescription submitted</span>
                     {{/if}}
@@ -100,10 +106,32 @@
                           <li class="rounded-md bg-white/80 px-3 py-2 text-sm">
                             <span class="font-semibold">{{medicineName}}</span> · {{dosage}} · Qty {{quantity}}
                             {{#if instructions}}<span class="block text-slate-600">{{instructions}}</span>{{/if}}
+                            {{#if @root.erpInventoryUnavailable}}
+                              <span class="mt-1 block text-xs font-medium text-amber-800">ERP inventory match unavailable</span>
+                            {{else}}
+                              {{#if matchedToErp}}
+                                <span class="mt-1 block text-xs font-medium text-emerald-800">Matches ERP inventory: {{matchedMedicineName}}</span>
+                              {{else}}
+                                <span class="mt-1 block text-xs font-medium text-rose-700">No ERP inventory match</span>
+                              {{/if}}
+                            {{/if}}
+                            {{#if isDispensed}}
+                              <span class="mt-1 block font-medium text-emerald-800">Prepared by {{dispensedBy}}</span>
+                            {{else}}
+                              {{#if canDispense}}
+                                <form action="/staff/prescriptions/{{../prescription.id}}/items/{{id}}/dispense" method="post" class="mt-3 flex flex-wrap gap-2">
+                                  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+                                  <button type="submit" class="rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Mark item prepared</button>
+                                </form>
+                              {{/if}}
+                            {{/if}}
                           </li>
                         {{/each}}
                       </ul>
-                      <p class="mt-3 text-xs text-amber-950">Verify the original prescription before marking it verified or dispensing medicine.</p>
+                      {{#if prescription.reviewedBy}}
+                        <p class="mt-3 text-xs text-amber-950">Reviewed by {{prescription.reviewedBy}} · {{prescription.reviewedAt}}</p>
+                      {{/if}}
+                      <p class="mt-3 text-xs text-amber-950">Verify the original prescription and medicine name against ERP inventory before preparing it. The name match does not replace professional prescription review.</p>
                     </div>
                   {{else}}
                     {{#if hasPrescription}}
@@ -113,6 +141,24 @@
                 </div>
 
                 <div class="flex flex-wrap gap-2 xl:max-w-xs xl:justify-end">
+                  {{#if canSetPriority}}
+                    <form action="/staff/queue/{{id}}/priority" method="post">
+                      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+                      <button type="submit" class="rounded-md border border-violet-300 px-3 py-2 text-sm font-medium text-violet-800 hover:bg-violet-50">{{#if isPriority}}Remove priority{{else}}Mark priority{{/if}}</button>
+                    </form>
+                  {{/if}}
+                  {{#if canSkip}}
+                    <form action="/staff/queue/{{id}}/skip" method="post">
+                      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+                      <button type="submit" class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Skip</button>
+                    </form>
+                  {{/if}}
+                  {{#if canRecall}}
+                    <form action="/staff/queue/{{id}}/recall" method="post">
+                      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+                      <button type="submit" class="rounded-md border border-slate-300 px-3 py-2 text-sm font-medium hover:bg-slate-50">Recall</button>
+                    </form>
+                  {{/if}}
                   {{#if canStart}}
                     <form action="/staff/queue/{{id}}/start" method="post">
                       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
@@ -165,6 +211,7 @@
                   {{#if fromStatus}}{{fromStatus}} → {{/if}}{{toStatus}}
                 </p>
                 {{#if queue}}<p class="mt-1 text-sm text-slate-600">{{queue.customerName}}</p>{{/if}}
+                {{#if changedBy}}<p class="mt-1 text-xs text-slate-500">Recorded by {{changedBy}}{{#if remarks}} · {{remarks}}{{/if}}</p>{{/if}}
               </div>
               <time class="text-sm text-slate-500">{{timeLabel}}</time>
             </li>

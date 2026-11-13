@@ -1,11 +1,17 @@
 import { Op } from "sequelize";
 import { sequelize } from "../models/db.js";
 import {
+  Customer,
   Prescription,
   PrescriptionItem,
   QueueEntry,
   QueueStatusHistory
 } from "../models/queueModel.js";
+import {
+  findErpMedicineMatch,
+  findErpMedicineMatches,
+  normalizeMedicineName
+} from "../services/erpInventory.js";
 
 const startOfToday = () => {
   const now = new Date();
@@ -158,12 +164,37 @@ export const customerPage = async (req, res) => {
   }
 };
 
+export const checkMedicineMatch = async (req, res) => {
+  const medicineName = String(req.query.name || "").trim();
+  if (!medicineName || medicineName.length > 120) {
+    return res.status(400).json({ matched: false });
+  }
+
+  try {
+    const medicine = await findErpMedicineMatch(medicineName);
+    return res.json({
+      matched: Boolean(medicine),
+      medicineName: medicine ? medicine.name : null
+    });
+  } catch (error) {
+    console.error("Could not check ERP inventory:", error);
+    return res.status(503).json({
+      error: "ERP inventory is unavailable. Please try again."
+    });
+  }
+};
+
 export const createCustomerTicket = async (req, res) => {
   const customerName = String(req.body.customerName || "").trim();
+  const contactNumber = String(req.body.contactNumber || "").trim();
   const hasPrescription = req.body.hasPrescription === "on";
 
   if (!customerName || customerName.length > 80) {
     req.flash("error_msg", "Enter your name using no more than 80 characters.");
+    return res.redirect("/customer");
+  }
+  if (contactNumber.length > 32) {
+    req.flash("error_msg", "Enter a contact number using no more than 32 characters.");
     return res.redirect("/customer");
   }
 
@@ -173,12 +204,56 @@ export const createCustomerTicket = async (req, res) => {
     return res.redirect("/customer");
   }
 
+  let matchedItems = [];
+  if (prescription) {
+    try {
+      const matches = await findErpMedicineMatches(
+        prescription.value.items.map((item) => item.medicineName)
+      );
+      matchedItems = prescription.value.items.map((item) => ({
+        item,
+        medicine: matches.get(normalizeMedicineName(item.medicineName))
+      }));
+    } catch (error) {
+      console.error("Could not verify prescription medicines against ERP inventory:", error);
+      req.flash(
+        "error_msg",
+        "Could not verify medicine names against ERP inventory. Please try again or ask pharmacy staff."
+      );
+      return res.redirect("/customer");
+    }
+
+    const unmatchedItem = matchedItems.find(({ medicine }) => !medicine);
+    if (unmatchedItem) {
+      req.flash(
+        "error_msg",
+        `"${unmatchedItem.item.medicineName}" does not match ERP inventory. Check the name or ask pharmacy staff.`
+      );
+      return res.redirect("/customer");
+    }
+  }
+
   try {
     await sequelize.sync();
     const ticketNumber = await sequelize.transaction(async (transaction) => {
+      let customer;
+      if (contactNumber) {
+        [customer] = await Customer.findOrCreate({
+          where: { contactNumber, name: customerName },
+          defaults: { name: customerName },
+          transaction
+        });
+      } else {
+        customer = await Customer.create({
+          name: customerName,
+          contactNumber: null
+        }, { transaction });
+      }
+
       const ticket = await QueueEntry.create({
         queueNumber: null,
         customerName,
+        customerId: customer.id,
         hasPrescription,
         status: "WAITING"
       }, { transaction });

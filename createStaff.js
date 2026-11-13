@@ -5,6 +5,7 @@ import { sequelize } from "./models/db.js";
 
 try {
   await sequelize.authenticate();
+  await User.sync();
 
   const answers = await inquirer.prompt([
     {

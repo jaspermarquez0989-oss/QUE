@@ -5,7 +5,10 @@ const isStaff = (req) =>
 
 export const requireStaff = (req, res, next) => {
   if (!isStaff(req)) return res.redirect("/staff/login");
+  return issueCsrfToken(req, res, next);
+};
 
+export const issueCsrfToken = (req, res, next) => {
   if (!req.session.csrfToken) {
     req.session.csrfToken = randomBytes(32).toString("hex");
   }
@@ -14,7 +17,7 @@ export const requireStaff = (req, res, next) => {
   next();
 };
 
-export const verifyStaffCsrf = (req, res, next) => {
+export const verifyCsrfToken = (req, res, next) => {
   const expected = req.session.csrfToken;
   const submitted = req.body?._csrf;
 

@@ -1,6 +1,21 @@
 import { DataTypes } from "sequelize";
 import { sequelize } from "./db.js";
 
+export const Customer = sequelize.define("Customer", {
+  name: {
+    type: DataTypes.STRING(80),
+    allowNull: false
+  },
+  contactNumber: {
+    type: DataTypes.STRING(32),
+    allowNull: true
+  }
+}, {
+  indexes: [
+    { unique: true, fields: ["contactNumber", "name"] }
+  ]
+});
+
 export const QueueEntry = sequelize.define("QueueEntry", {
   queueNumber: {
     type: DataTypes.STRING(20),
@@ -16,10 +31,16 @@ export const QueueEntry = sequelize.define("QueueEntry", {
     allowNull: false,
     defaultValue: false
   },
+  isPriority: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
   status: {
     type: DataTypes.ENUM(
       "WAITING",
       "CALLED",
+      "SKIPPED",
       "PROCESSING",
       "READY",
       "COMPLETED",
@@ -38,6 +59,14 @@ export const QueueStatusHistory = sequelize.define("QueueStatusHistory", {
   toStatus: {
     type: DataTypes.STRING(20),
     allowNull: false
+  },
+  changedBy: {
+    type: DataTypes.STRING(120),
+    allowNull: true
+  },
+  remarks: {
+    type: DataTypes.STRING(200),
+    allowNull: true
   }
 });
 
@@ -58,6 +87,14 @@ export const Prescription = sequelize.define("Prescription", {
     type: DataTypes.ENUM("PENDING", "VERIFIED", "REJECTED"),
     allowNull: false,
     defaultValue: "PENDING"
+  },
+  reviewedBy: {
+    type: DataTypes.STRING(120),
+    allowNull: true
+  },
+  reviewedAt: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 });
 
@@ -77,9 +114,30 @@ export const PrescriptionItem = sequelize.define("PrescriptionItem", {
   instructions: {
     type: DataTypes.STRING(300),
     allowNull: true
+  },
+  isDispensed: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  dispensedAt: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  dispensedBy: {
+    type: DataTypes.STRING(120),
+    allowNull: true
   }
 });
 
+Customer.hasMany(QueueEntry, {
+  as: "queues",
+  foreignKey: { name: "customerId", allowNull: true }
+});
+QueueEntry.belongsTo(Customer, {
+  as: "customer",
+  foreignKey: { name: "customerId", allowNull: true }
+});
 QueueEntry.hasOne(Prescription, {
   as: "prescription",
   foreignKey: { name: "queueEntryId", allowNull: false }
@@ -96,7 +154,6 @@ PrescriptionItem.belongsTo(Prescription, {
   as: "prescription",
   foreignKey: { name: "prescriptionId", allowNull: false }
 });
-
 QueueEntry.hasMany(QueueStatusHistory, {
   as: "history",
   foreignKey: { name: "queueEntryId", allowNull: false }
