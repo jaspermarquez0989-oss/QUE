@@ -1,0 +1,30 @@
+# Dependencies (installed inside the image)
+node_modules/
+npm-debug.log*
+
+# Environment / secrets
+.env
+.env.*
+
+# Git
+.git/
+.gitignore
+
+# Deployment files: not needed inside the image
+Dockerfile
+.dockerignore
+compose.prod.yaml
+compose.localhost.yaml
+deploy/
+backups/
+
+# Documentation and tests
+docs/
+tests/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

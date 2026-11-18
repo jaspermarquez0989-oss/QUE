@@ -47,6 +47,22 @@ if (!sessionSecret) {
   throw new Error("SESSION_SECRET must be set in production.");
 }
 
+// Behind a reverse proxy (cloudflared in Docker), the app is reached over plain HTTP; trusting the
+// proxy's X-Forwarded-Proto lets express-session send the secure cookie. TRUST_PROXY = number of proxies.
+if (process.env.TRUST_PROXY) {
+  const proxies = Number(process.env.TRUST_PROXY);
+  app.set("trust proxy", Number.isNaN(proxies) ? process.env.TRUST_PROXY : proxies);
+}
+
+// Secure cookie by default in production; SESSION_COOKIE_SECURE=true|false overrides it.
+const cookieSecureOverride = process.env.SESSION_COOKIE_SECURE;
+const secureCookie = cookieSecureOverride === undefined || cookieSecureOverride === ""
+  ? process.env.NODE_ENV === "production"
+  : cookieSecureOverride === "true";
+
+// Container health check: answered before the session middleware so probes never create sessions.
+app.get("/health", (req, res) => res.json({ status: "ok" }));
+
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(process.cwd(), "public")));
@@ -60,7 +76,7 @@ app.use(session({
   cookie: {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookie,
     maxAge: 8 * 60 * 60 * 1000
   }
 }));

@@ -1,0 +1,17 @@
+# Localhost mode: the production stack, reachable at http://localhost:3001 on this computer only,
+# without the Cloudflare Tunnel. Start the ERP first (its compose.localhost.yaml), then:
+#
+#   docker compose --env-file .env.production -f compose.prod.yaml -f compose.localhost.yaml up -d
+#
+# - The port is bound to 127.0.0.1: other devices on the network cannot reach it.
+# - The session cookie is not marked Secure, because the browser talks plain http:// to localhost.
+# - Medicine lookups still go to the ERP container (http://pharma-vault:3000) over pharmacy-shared;
+#   "localhost" inside a container is the container itself, so it is never used for that.
+# To go public later, run the normal command without this file (docs/DEPLOYMENT.md).
+
+services:
+  queue:
+    ports:
+      - "127.0.0.1:${QUEUE_LOCAL_PORT:-3001}:3000"
+    environment:
+      SESSION_COOKIE_SECURE: "false"
