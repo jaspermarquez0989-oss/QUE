@@ -1,2 +1,5 @@
 node_modules/
 .env
+# real production settings and the database backups never go into git
+.env.production
+backups/

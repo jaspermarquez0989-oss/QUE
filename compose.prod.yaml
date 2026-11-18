@@ -1,0 +1,126 @@
+# Pharmacy queue on the same VPS as Pharma Vault (the ERP), published through the ERP's Cloudflare Tunnel.
+#
+#   Cloudflare ─► cloudflared (ERP stack) ─┬─► app    (ERP)    erp.example.com
+#                                         └─► queue  (this)   queue.example.com ─► mysql
+#                                                     └── medicine lookups ──► ERP over the private network
+#
+# Both stacks join the Docker network `pharmacy-shared`; create it once on the VPS:
+#   docker network create pharmacy-shared
+# Nothing is published on the host. Setup and day-to-day commands: docs/DEPLOYMENT.md.
+#
+#   cp .env.production.example .env.production      # then fill it in
+#   docker compose --env-file .env.production -f compose.prod.yaml up -d --build
+
+name: pharmacy-queue
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD in .env.production}
+      MYSQL_DATABASE: ${DB_NAME:-pharmacy_queue}
+      MYSQL_USER: ${DB_USER:-pharmacy_queue}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.production}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+      - --mysqlx=OFF
+      - --max-connections=100
+    volumes:
+      - mysql_data:/var/lib/mysql
+    # private: only this stack's own network, never the shared one
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  # The service is named `queue`, not `app`: on the shared network a service name is an address, and
+  # `app` is the ERP. The Cloudflare public hostname for the queue points at http://queue:3000.
+  queue:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: pharmacy-queue:latest
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # the "today" queue, ticket times and dates follow this zone (the container clock is UTC)
+      TZ: ${APP_TIMEZONE:-Asia/Manila}
+      # one proxy (cloudflared) in front: needed so the secure session cookie is sent over the tunnel
+      TRUST_PROXY: 1
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env.production}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-pharmacy_queue}
+      DB_USER: ${DB_USER:-pharmacy_queue}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Medicine lookups go to the ERP container directly over the shared network, never out through
+      # Cloudflare. Only if the ERP runs on another machine: set its https:// address in .env.production.
+      ERP_API_BASE_URL: ${ERP_API_BASE_URL:-http://pharma-vault:3000}
+      # the ERP's read-only medicine search (its docs/INTEGRATIONS.md) and the shape of its answer
+      ERP_MEDICINE_SEARCH_PATH: /api/v1/integrations/medicines?q={query}
+      ERP_MEDICINE_ITEMS_PATH: data
+      ERP_MEDICINE_NAME_PATH: name
+      ERP_MEDICINE_ALIAS_PATHS: genericName,brandNames
+      ERP_MEDICINE_ACTIVE_PATH: status
+      ERP_MEDICINE_ACTIVE_VALUE: ACTIVE
+      # the same value as INTEGRATION_API_TOKEN in the ERP's .env.production
+      ERP_API_TOKEN: ${ERP_API_TOKEN:?set ERP_API_TOKEN in .env.production (the ERP's INTEGRATION_API_TOKEN)}
+      ERP_API_TIMEOUT_MS: ${ERP_API_TIMEOUT_MS:-5000}
+    expose:
+      - "3000"
+    networks:
+      - default
+      - shared
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: ${DB_NAME:-pharmacy_queue}
+      MYSQL_USER: ${DB_USER:-pharmacy_queue}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./deploy/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    networks:
+      - default
+
+networks:
+  default:
+  # shared with the ERP stack (and its cloudflared): `docker network create pharmacy-shared`
+  shared:
+    name: pharmacy-shared
+    external: true
+
+volumes:
+  mysql_data:
