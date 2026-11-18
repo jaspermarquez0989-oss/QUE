@@ -82,6 +82,37 @@ test("matches ERP names and aliases exactly, case-insensitively", async () => {
   });
 });
 
+test("uses Pharma Vault's native endpoint and response format by default", async () => {
+  await withErpConfig({}, async () => {
+    delete process.env.ERP_MEDICINE_SEARCH_PATH;
+    delete process.env.ERP_MEDICINE_ITEMS_PATH;
+    delete process.env.ERP_MEDICINE_NAME_PATH;
+    delete process.env.ERP_MEDICINE_ALIAS_PATHS;
+    delete process.env.ERP_MEDICINE_ACTIVE_PATH;
+    delete process.env.ERP_MEDICINE_ACTIVE_VALUE;
+
+    globalThis.fetch = async (url) => {
+      const requestUrl = new URL(url);
+      assert.equal(requestUrl.pathname, "/api/v1/integrations/medicines");
+      assert.equal(requestUrl.searchParams.get("q"), "paracetamol");
+      assert.equal(requestUrl.searchParams.get("limit"), "50");
+      return jsonResponse({
+        data: [{
+          sku: "SKU-1",
+          name: "Biogesic 500 mg",
+          genericName: "Paracetamol",
+          brandNames: ["Biogesic"],
+          status: "ACTIVE"
+        }]
+      });
+    };
+
+    assert.deepEqual(await findErpMedicineMatch("paracetamol"), {
+      name: "Biogesic 500 mg"
+    });
+  });
+});
+
 test("does not match inactive or partial ERP item names", async () => {
   await withErpConfig({}, async () => {
     globalThis.fetch = async () => jsonResponse({

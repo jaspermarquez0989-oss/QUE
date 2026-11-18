@@ -19,10 +19,13 @@ const readPath = (value, path) => {
 
 const getConfig = () => {
   const baseUrlText = String(process.env.ERP_API_BASE_URL || "").trim();
-  const searchPath = String(process.env.ERP_MEDICINE_SEARCH_PATH || "").trim();
+  const searchPath = String(
+    process.env.ERP_MEDICINE_SEARCH_PATH ||
+      "/api/v1/integrations/medicines?q={query}&limit=50"
+  ).trim();
   if (!baseUrlText || !searchPath.includes("{query}")) {
     throw new ErpInventoryError(
-      "ERP inventory is not configured. Set ERP_API_BASE_URL and ERP_MEDICINE_SEARCH_PATH."
+      "ERP inventory is not configured. Set ERP_API_BASE_URL and a search path containing {query}."
     );
   }
 
@@ -70,12 +73,18 @@ const getConfig = () => {
         : process.env.ERP_MEDICINE_ITEMS_PATH
     ).trim(),
     namePath: String(process.env.ERP_MEDICINE_NAME_PATH || "name").trim(),
-    aliasPaths: String(process.env.ERP_MEDICINE_ALIAS_PATHS || "")
+    aliasPaths: String(
+      process.env.ERP_MEDICINE_ALIAS_PATHS || "genericName,brandNames"
+    )
       .split(",")
       .map((path) => path.trim())
       .filter(Boolean),
-    activePath: String(process.env.ERP_MEDICINE_ACTIVE_PATH || "").trim(),
-    activeValue: String(process.env.ERP_MEDICINE_ACTIVE_VALUE || "true")
+    activePath: String(
+      process.env.ERP_MEDICINE_ACTIVE_PATH === undefined
+        ? "status"
+        : process.env.ERP_MEDICINE_ACTIVE_PATH
+    ).trim(),
+    activeValue: String(process.env.ERP_MEDICINE_ACTIVE_VALUE || "ACTIVE")
       .trim()
       .toLowerCase(),
     timeoutMs,

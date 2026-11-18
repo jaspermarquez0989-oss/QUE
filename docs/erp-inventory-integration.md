@@ -1,155 +1,126 @@
-# Connecting the ERP/POS inventory API
+# Pharma Vault ERP inventory connection
 
-The pharmacy queue reads medicine records from the ERP through the read-only
-adapter in [`services/erpInventory.js`](../services/erpInventory.js). The queue's
-own MySQL connection in [`models/db.js`](../models/db.js) remains separate. The
-adapter sends medicine names to the ERP with HTTP `GET` requests; it does not
-create, update, or deduct ERP inventory.
+The queue now uses Pharma Vault's read-only medicine integration endpoint:
 
-The adapter uses the Node.js built-in `fetch` API; run it with Node.js 18 or
-newer.
+```text
+GET /api/v1/integrations/medicines?q=<medicine name>&limit=50
+Authorization: Bearer <INTEGRATION_API_TOKEN>
+```
 
-## What the ERP API must provide
+The ERP source is [Pharma Vault](https://github.com/pehlpgamer-cpu/ERP-project---pharma-vault).
+Its [`docs/INTEGRATIONS.md`](https://github.com/pehlpgamer-cpu/ERP-project---pharma-vault/blob/main/docs/INTEGRATIONS.md)
+defines this contract. The endpoint returns active products that have a sellable
+unit, searches product, generic, and brand names, and does not expose prices or
+stock quantities. The queue only reads and exactly matches medicine names; it
+does not change ERP inventory.
 
-The ERP team should provide:
+## 1. Enable the ERP endpoint
 
-1. A read-only `GET` search endpoint on the ERP host.
-2. A search parameter that accepts a medicine name and returns candidate
-   inventory records. The API should search the name and any aliases customers
-   may enter.
-3. A JSON response containing an array of records in one response. The adapter
-   does not follow pagination.
-4. The JSON paths for each record's display name, optional aliases, and
-   active/eligible status (if the endpoint does not filter ineligible records).
-5. An API token or other read-only authentication details, if required.
+Deploy or run Pharma Vault and make its HTTP(S) origin reachable from the
+machine/container running QUE. Set an `INTEGRATION_API_TOKEN` in Pharma Vault's
+environment. Generate a strong token on a trusted machine, for example:
 
-The endpoint must return enough candidates for the adapter to perform its own
-exact comparison. The adapter trims and collapses whitespace and ignores case,
-but it does not accept partial or fuzzy matches. A search endpoint that only
-searches the display name may not find an alias such as a generic or brand name;
-configure the endpoint to search those fields too.
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
 
-## Configure the app
+Use the same token value in both applications' local environment settings.
+Pharma Vault requires a token of at least 32 characters and provides this
+endpoint only when the token is configured. Keep it out of source control,
+screenshots, tickets, and chat; use a read-only integration token.
 
-1. From the project root, open the existing local `.env` file. Do not replace
-   it: keep its database and session settings and add the ERP settings below.
-   `.env` is ignored by Git.
-2. Set `ERP_API_BASE_URL` to the ERP API origin, with no username, password, or
-   token in the URL. For example:
+If running in Docker, configure the ERP token in the ERP's deployment
+environment and restart/recreate the ERP service as required by its
+`docs/INTEGRATIONS.md`. Use a hostname reachable from QUE: for containers on the
+same Docker network this may be the ERP service name and internal port; do not
+assume `localhost` from QUE points to the ERP container.
 
-   ```dotenv
-   ERP_API_BASE_URL=https://erp.example.local
-   ```
+## 2. Configure QUE
 
-3. Set `ERP_MEDICINE_SEARCH_PATH` to a relative path on that same origin. Put
-   `{query}` where the URL-encoded medicine name belongs:
+In QUE's project root, add the following settings to its local `.env`. Keep the
+existing database/session settings. Do not copy the token into
+[`.env.example`](../.env.example); that file is a public template.
 
-   ```dotenv
-   ERP_MEDICINE_SEARCH_PATH=/api/inventory/search?q={query}
-   ```
+```dotenv
+ERP_API_BASE_URL=https://your-erp-host
+ERP_API_TOKEN=the-same-INTEGRATION_API_TOKEN
+ERP_MEDICINE_SEARCH_PATH=/api/v1/integrations/medicines?q={query}&limit=50
+ERP_MEDICINE_ITEMS_PATH=data
+ERP_MEDICINE_NAME_PATH=name
+ERP_MEDICINE_ALIAS_PATHS=genericName,brandNames
+ERP_MEDICINE_ACTIVE_PATH=status
+ERP_MEDICINE_ACTIVE_VALUE=ACTIVE
+ERP_API_TOKEN_HEADER=Authorization
+ERP_API_TOKEN_PREFIX="Bearer "
+ERP_API_TIMEOUT_MS=5000
+```
 
-   For an endpoint using a different parameter, change the path, for example
-   `/api/products?medicine={query}`. The path must include `{query}` and must
-   resolve to the same origin as `ERP_API_BASE_URL`.
-4. Map the ERP JSON response using dot-separated paths. For example, given:
+Replace `https://your-erp-host` with the ERP origin QUE can reach. The defaults
+in [`services/erpInventory.js`](../services/erpInventory.js) already match this
+endpoint and response format, so in most setups only `ERP_API_BASE_URL` and
+`ERP_API_TOKEN` are needed. The remaining lines make the mapping explicit and
+can be omitted unless overriding defaults. Do not put credentials in the URL.
+After changing `.env`, restart QUE.
 
-   ```json
-   {
-     "data": {
-       "items": [
-         {
-           "medicine": {
-             "name": "Acetaminophen 500 mg",
-             "genericName": "Paracetamol",
-             "brandNames": ["Sample Brand"]
-           },
-           "status": "ACTIVE"
-         }
-       ]
-     }
-   }
-   ```
+The expected response shape is:
 
-   configure:
+```json
+{
+  "data": [
+    {
+      "sku": "SKU-1",
+      "name": "Biogesic 500 mg",
+      "genericName": "Paracetamol",
+      "brandNames": ["Biogesic"],
+      "status": "ACTIVE"
+    }
+  ]
+}
+```
 
-   ```dotenv
-   ERP_MEDICINE_ITEMS_PATH=data.items
-   ERP_MEDICINE_NAME_PATH=medicine.name
-   ERP_MEDICINE_ALIAS_PATHS=medicine.genericName,medicine.brandNames
-   ERP_MEDICINE_ACTIVE_PATH=status
-   ERP_MEDICINE_ACTIVE_VALUE=ACTIVE
-   ```
+The adapter reads the array at `data`, compares `name`, `genericName`, and
+`brandNames`, and requires `status` to equal `ACTIVE`. Matching trims and
+collapses whitespace and ignores letter case; partial/fuzzy matches are not
+accepted. The ERP endpoint itself searches the submitted text in product,
+generic, and brand names.
 
-   `ERP_MEDICINE_ITEMS_PATH` points to the records array. Set it to an empty
-   value (`ERP_MEDICINE_ITEMS_PATH=`) if the JSON response itself is an array.
-   Alias paths are optional, comma-separated, and can point to either a string
-   or an array of strings. If `ERP_MEDICINE_ACTIVE_PATH` is set, every returned
-   record must contain that field; records whose value does not equal
-   `ERP_MEDICINE_ACTIVE_VALUE` (case-insensitively) are ignored. If no active
-   field is configured, the ERP endpoint must return only eligible records.
-5. If the ERP requires a token, store it in `ERP_API_TOKEN` in the local `.env`.
-   By default the adapter sends `Authorization: Bearer <token>`. For an API-key
-   header, configure it like this instead:
+## 3. Test the connection
 
-   ```dotenv
-   ERP_API_TOKEN=your-local-token
-   ERP_API_TOKEN_HEADER=X-API-Key
-   ERP_API_TOKEN_PREFIX=
-   ```
-
-   Do not commit the real `.env` or paste tokens into source code, tickets, or
-   chat. Ask the ERP administrator for a least-privilege, read-only credential.
-6. Optionally adjust `ERP_API_TIMEOUT_MS` (default `5000`; allowed range
-   `250`–`30000` milliseconds). Save `.env` and restart the Node app so it loads
-   the new settings.
-
-The same variable list and blank template values are in
-[`.env.example`](../.env.example). Copy only the ERP entries into an existing
-`.env`; do not overwrite local database credentials.
-
-## Test the connection
-
-From the project root, replace the example name with an item known to be in the
-ERP inventory:
+From QUE's project root, replace the example with a medicine known to exist in
+the ERP:
 
 ```powershell
 node --input-type=module -e "import 'dotenv/config'; import {findErpMedicineMatch} from './services/erpInventory.js'; console.log(await findErpMedicineMatch('KNOWN ERP MEDICINE'));"
 ```
 
-The command should print an object containing the ERP display name for a match,
-or `null` when the endpoint responds successfully but no exact name or alias
-matches. A configuration, authentication, network, timeout, or response-shape
-problem throws an `ErpInventoryError` instead.
+A match prints an object with the canonical ERP medicine name. `null` means the
+request succeeded but no exact name or alias matched. Configuration,
+authentication, network, timeout, or response errors are reported as
+`ErpInventoryError`.
 
-Then start the app and check a known name in the customer prescription form. A
-successful lookup displays the matched ERP name. A non-match is rejected on
-prescription submission as well; the server repeats the lookup and does not
-trust the browser's live check. Staff also re-check ERP inventory before an
-item can be marked prepared. Test with approved test data.
+Then test the customer prescription name check and submit a test prescription.
+The server checks ERP inventory again on submission. Staff preparation also
+requires a successful current ERP match.
 
-## Runtime behavior and troubleshooting
+## Troubleshooting and behavior
 
-- Missing settings or ERP failures fail closed: prescription submissions are
-  blocked, and staff cannot mark an item prepared until the check works.
-- An HTTP `401` or `403` usually means the token or permission is incorrect.
-  Ask the ERP administrator to confirm the read-only credential and required
-  header.
-- An HTTP `404` usually means `ERP_MEDICINE_SEARCH_PATH` is incorrect.
-- “Did not contain an array” means `ERP_MEDICINE_ITEMS_PATH` does not point to
-  the response array, or should be blank for a top-level array.
-- “Missing a medicine name” means `ERP_MEDICINE_NAME_PATH` is wrong or the ERP
-  record has no name.
-- “Missing an availability field” means `ERP_MEDICINE_ACTIVE_PATH` is set to a
-  path absent from an item. Correct the path, or clear it only if the endpoint
-  already filters to eligible inventory.
-- A successful response with no match means the exact name/alias was not among
-  the returned candidates. Confirm the search endpoint searches alias fields
-  and that the configured alias paths match the JSON response.
-- A timeout or unreachable error means the app server cannot reach the ERP
-  origin within `ERP_API_TIMEOUT_MS`; check network access, DNS, firewall, and
-  TLS certificate trust. Do not disable TLS verification to work around it.
+- **401:** `ERP_API_TOKEN` differs from the ERP's `INTEGRATION_API_TOKEN`, or the
+  bearer header is not reaching the ERP. Check both local environment settings.
+- **503:** The ERP integration endpoint is disabled because its token is unset,
+  or the ERP service is unavailable.
+- **404:** Check the ERP base URL and the `/api/v1/integrations/medicines` path.
+- **422:** Check the `q` query parameter and that the full search path includes
+  `{query}`.
+- **`null` from the test:** The ERP returned successfully, but no exact name or
+  alias matched an active product with a sellable unit. Confirm the item is
+  active and that product/generic/brand name is entered correctly.
+- **“did not contain an array”:** Confirm `ERP_MEDICINE_ITEMS_PATH=data`.
+- **“missing an availability field”:** Confirm the ERP returned `status` and
+  that `ERP_MEDICINE_ACTIVE_PATH=status`.
+- **Timeout/unreachable:** Ensure the ERP origin is reachable from the QUE
+  process and check DNS, firewall, port, and TLS trust.
 
-The adapter makes one GET request per unique medicine name being checked. It
-does not read or change stock quantities, perform fuzzy matching, paginate
-results, or cache ERP responses. ERP medicine names are sent to the configured
-ERP endpoint for matching.
+If ERP settings are missing or the ERP check fails, prescription submissions
+fail closed and staff cannot mark an item prepared. The adapter sends one GET
+request per unique medicine name checked; it does not cache or paginate
+responses, and it does not send stock quantities to the customer UI.
