@@ -83,6 +83,20 @@ problem (see Troubleshooting).
 Open `https://queue.example.com/staff/login` for staff and `https://queue.example.com/customer` for
 customers.
 
+## Localhost mode (no tunnel)
+
+To use the queue on the machine it runs on, for example a laptop, or before the tunnel exists, start
+the ERP in its localhost mode (its `docs/DEPLOYMENT.md`), then add `compose.localhost.yaml` here:
+
+```bash
+docker compose --env-file .env.production -f compose.prod.yaml -f compose.localhost.yaml up -d
+```
+
+Staff use `http://localhost:3001/staff/login` and customers `http://localhost:3001/customer`, on that
+computer only. The session cookie works over plain `http://`. Medicine lookups still go to the ERP
+container directly. Switch back by running the normal `up -d` command without the localhost file.
+`QUEUE_LOCAL_PORT` (set in your shell) picks another port.
+
 ## Day to day
 
 Shorten the commands once per shell: `alias qc='docker compose --env-file .env.production -f compose.prod.yaml'`.
