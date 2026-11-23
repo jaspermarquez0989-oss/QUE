@@ -77,6 +77,9 @@
                     {{/if}}
                   </div>
                   <p class="mt-2 font-medium">{{customerName}}</p>
+                  {{#if kioskOrderReference}}
+                    <p class="mt-1 text-sm text-emerald-800">Kiosk order <span class="font-mono font-semibold">{{kioskOrderReference}}</span> · load it in the ERP sales screen</p>
+                  {{/if}}
 
                   {{#if prescription}}
                     <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">

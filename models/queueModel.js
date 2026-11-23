@@ -36,6 +36,12 @@ export const QueueEntry = sequelize.define("QueueEntry", {
     allowNull: false,
     defaultValue: false
   },
+  // The kiosk order this ticket was issued for; one ticket per order.
+  kioskOrderReference: {
+    type: DataTypes.STRING(64),
+    allowNull: true,
+    unique: true
+  },
   status: {
     type: DataTypes.ENUM(
       "WAITING",

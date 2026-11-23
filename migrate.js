@@ -48,6 +48,11 @@ try {
     allowNull: false,
     defaultValue: false
   });
+  await addColumnIfMissing(QueueEntry.getTableName(), "kioskOrderReference", {
+    type: DataTypes.STRING(64),
+    allowNull: true,
+    unique: true
+  });
   const queueColumns = await sequelize.getQueryInterface().describeTable(
     QueueEntry.getTableName()
   );

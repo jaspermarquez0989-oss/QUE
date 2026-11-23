@@ -42,6 +42,8 @@ import {
   staffLoginPage,
   staffLogout
 } from "../controllers/authController.js";
+import { createKioskTicket } from "../controllers/kioskController.js";
+import { requireKioskToken } from "../middleware/kioskToken.js";
 import {
   issueCsrfToken,
   requireStaff,
@@ -61,5 +63,7 @@ router.post("/staff/prescriptions/:id/items/:itemId/dispense", requireStaff, ver
 router.get("/customer/medicines/check", checkMedicineMatch);
 router.get("/customer", issueCsrfToken, customerPage);
 router.post("/customer/queue", verifyCsrfToken, createCustomerTicket);
+// The PharmaSafe kiosk asks for a ticket for each order (shared token, no session or CSRF form).
+router.post("/api/v1/kiosk-tickets", requireKioskToken, createKioskTicket);
 
 export default router;
