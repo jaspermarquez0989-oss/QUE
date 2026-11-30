@@ -331,26 +331,38 @@ export const queueAction = async (req, res) => {
       if (transition.to === "CANCELLED" && queue.hasPrescription) {
         const prescription = await Prescription.findOne({
           where: { queueEntryId: queue.id },
-          include: [{ model: PrescriptionItem, as: "items" }],
+          attributes: ["id"],
           transaction,
           lock: transaction.LOCK.UPDATE
         });
-        if (prescription?.items.some((item) => item.isDispensed)) {
-          return "already-dispensed";
+        if (prescription) {
+          const items = await PrescriptionItem.findAll({
+            where: { prescriptionId: prescription.id },
+            attributes: ["isDispensed"],
+            transaction,
+            lock: transaction.LOCK.UPDATE
+          });
+          if (items.some((item) => item.isDispensed)) return "already-dispensed";
         }
       }
       if (transition.to === "READY" && queue.hasPrescription) {
         const prescription = await Prescription.findOne({
           where: { queueEntryId: queue.id },
-          include: [{ model: PrescriptionItem, as: "items" }],
+          attributes: ["id", "status"],
           transaction,
           lock: transaction.LOCK.UPDATE
         });
         if (!prescription) return "prescription-missing";
+        const items = await PrescriptionItem.findAll({
+          where: { prescriptionId: prescription.id },
+          attributes: ["isDispensed"],
+          transaction,
+          lock: transaction.LOCK.UPDATE
+        });
         if (
           prescription.status !== "VERIFIED" ||
-          prescription.items.length === 0 ||
-          prescription.items.some((item) => !item.isDispensed)
+          items.length === 0 ||
+          items.some((item) => !item.isDispensed)
         ) {
           return "prescription-incomplete";
         }
