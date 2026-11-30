@@ -21,13 +21,14 @@
     "route:cache": "node route-cache.js"
   },
   "dependencies": {
-    "express": "^4.19.2",
-    "dotenv": "^16.4.7",
-    "inquirer": "^9.2.15",
     "bcrypt": "^5.1.0",
-    "express-session": "^1.17.3",
     "connect-flash": "^0.1.1",
+    "connect-session-sequelize": "^7.1.7",
+    "dotenv": "^16.4.7",
+    "express": "^4.19.2",
+    "express-session": "^1.17.3",
     "hbs": "^4.2.0",
+    "inquirer": "^9.2.15",
     "multer": "^2.0.2",
     "mysql2": "^3.9.2",
     "pg": "^8.16.3",
