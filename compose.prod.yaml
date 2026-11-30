@@ -77,6 +77,8 @@ services:
       # the same value as INTEGRATION_API_TOKEN in the ERP's .env.production
       ERP_API_TOKEN: ${ERP_API_TOKEN:?set ERP_API_TOKEN in .env.production (the ERP's INTEGRATION_API_TOKEN)}
       ERP_API_TIMEOUT_MS: ${ERP_API_TIMEOUT_MS:-5000}
+      # inbound: the kiosk's QUEUE_API_TOKEN (not the ERP's token); empty = kiosk endpoints off
+      QUEUE_INTEGRATION_API_TOKEN: ${QUEUE_INTEGRATION_API_TOKEN:-}
     expose:
       - "3000"
     networks:

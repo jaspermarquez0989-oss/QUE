@@ -17,20 +17,21 @@ const request = (headers = {}, body = {}) => ({
   get: (name) => headers[name.toLowerCase()]
 });
 
-test("the token guard is off without KIOSK_API_TOKEN and refuses a wrong token", () => {
+test("the token guard is off without INTEGRATION_API_TOKEN and refuses a wrong token", () => {
   delete process.env.KIOSK_API_TOKEN;
+  delete process.env.INTEGRATION_API_TOKEN;
   let res = response();
   requireKioskToken(request({ authorization: "Bearer x" }), res, () => assert.fail("must not pass"));
   assert.equal(res.statusCode, 503);
 
-  process.env.KIOSK_API_TOKEN = "kiosk-secret";
+  process.env.INTEGRATION_API_TOKEN = "k".repeat(40);
   res = response();
   requireKioskToken(request({ authorization: "Bearer nope" }), res, () => assert.fail("must not pass"));
   assert.equal(res.statusCode, 401);
 
   let passed = 0;
-  requireKioskToken(request({ authorization: "Bearer kiosk-secret" }), response(), () => { passed += 1; });
-  requireKioskToken(request({ "x-api-key": "kiosk-secret" }), response(), () => { passed += 1; });
+  requireKioskToken(request({ authorization: `Bearer ${"k".repeat(40)}` }), response(), () => { passed += 1; });
+  requireKioskToken(request({ "x-api-key": "k".repeat(40) }), response(), () => { passed += 1; });
   assert.equal(passed, 2);
 });
 

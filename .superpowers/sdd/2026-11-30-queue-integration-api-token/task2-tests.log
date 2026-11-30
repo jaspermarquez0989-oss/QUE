@@ -1,0 +1,179 @@
+TAP version 13
+# Subtest: uses PostgreSQL when configured with a database URL
+not ok 1 - uses PostgreSQL when configured with a database URL
+  ---
+  duration_ms: 242.01072
+  type: 'test'
+  location: '/sessions/rcw-01uzw4fhzrud982mzwbkolcm/mnt/ERP-pharamacy/ERP-pharmacy-QUE/tests/db.test.js:5:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    node:internal/modules/package_json_reader:314
+      throw new ERR_MODULE_NOT_FOUND(packageName, fileURLToPath(base), null);
+            ^
+    
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'pg' imported from /sessions/rcw-01uzw4fhzrud982mzwbkolcm/mnt/ERP-pharamacy/ERP-pharmacy-QUE/models/db.js
+        at Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)
+        at packageResolve (node:internal/modules/esm/resolve:772:81)
+        at moduleResolve (node:internal/modules/esm/resolve:859:18)
+        at defaultResolve (node:internal/modules/esm/resolve:989:11)
+        at #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+        at ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+        at ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+        at ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+      code: 'ERR_MODULE_NOT_FOUND'
+    }
+    
+    Node.js v22.23.5
+    
+    
+    1 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 1
+  operator: 'strictEqual'
+  stack: |-
+    Object.getPackageJSONURL (node:internal/modules/package_json_reader:314:9)
+    packageResolve (node:internal/modules/esm/resolve:772:81)
+    moduleResolve (node:internal/modules/esm/resolve:859:18)
+    defaultResolve (node:internal/modules/esm/resolve:989:11)
+    #cachedDefaultResolve (node:internal/modules/esm/loader:747:20)
+    ModuleLoader.resolve (node:internal/modules/esm/loader:724:38)
+    ModuleLoader.getModuleJobForImport (node:internal/modules/esm/loader:320:38)
+    ModuleJob._link (node:internal/modules/esm/module_job:182:49) {
+    TestContext.<anonymous> (file:///sessions/rcw-01uzw4fhzrud982mzwbkolcm/mnt/ERP-pharamacy/ERP-pharmacy-QUE/tests/db.test.js:21:10)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+# Subtest: matches ERP names and aliases exactly, case-insensitively
+ok 2 - matches ERP names and aliases exactly, case-insensitively
+  ---
+  duration_ms: 2.216401
+  type: 'test'
+  ...
+# Subtest: uses Pharma Vault's native endpoint and response format by default
+ok 3 - uses Pharma Vault's native endpoint and response format by default
+  ---
+  duration_ms: 0.477083
+  type: 'test'
+  ...
+# Subtest: does not match inactive or partial ERP item names
+ok 4 - does not match inactive or partial ERP item names
+  ---
+  duration_ms: 0.491679
+  type: 'test'
+  ...
+# Subtest: requires integration configuration and rejects an unmapped response
+ok 5 - requires integration configuration and rejects an unmapped response
+  ---
+  duration_ms: 0.811651
+  type: 'test'
+  ...
+# Subtest: requires configured availability fields to exist in ERP records
+ok 6 - requires configured availability fields to exist in ERP records
+  ---
+  duration_ms: 0.453588
+  type: 'test'
+  ...
+# Subtest: deduplicates equivalent names for dashboard checks
+ok 7 - deduplicates equivalent names for dashboard checks
+  ---
+  duration_ms: 0.450594
+  type: 'test'
+  ...
+# Subtest: does not include query or credentials in API failure messages
+ok 8 - does not include query or credentials in API failure messages
+  ---
+  duration_ms: 0.423367
+  type: 'test'
+  ...
+# Subtest: INTEGRATION_API_TOKEN is the inbound token
+ok 9 - INTEGRATION_API_TOKEN is the inbound token
+  ---
+  duration_ms: 2.023601
+  type: 'test'
+  ...
+# Subtest: KIOSK_API_TOKEN is used only when INTEGRATION_API_TOKEN is unset or empty
+ok 10 - KIOSK_API_TOKEN is used only when INTEGRATION_API_TOKEN is unset or empty
+  ---
+  duration_ms: 0.329037
+  type: 'test'
+  ...
+# Subtest: start-up check refuses short or spaced tokens and names the variable
+ok 11 - start-up check refuses short or spaced tokens and names the variable
+  ---
+  duration_ms: 1.163094
+  type: 'test'
+  ...
+# Subtest: guard: the new token passes, the old one is refused once the new one is set
+ok 12 - guard: the new token passes, the old one is refused once the new one is set
+  ---
+  duration_ms: 1.838774
+  type: 'test'
+  ...
+# Subtest: reads the kiosk order status from the ERP with the ERP token
+ok 13 - reads the kiosk order status from the ERP with the ERP token
+  ---
+  duration_ms: 1.579826
+  type: 'test'
+  ...
+# Subtest: sync completes paid tickets, cancels cancelled ones, leaves pending and unknown alone
+ok 14 - sync completes paid tickets, cancels cancelled ones, leaves pending and unknown alone
+  ---
+  duration_ms: 1.76605
+  type: 'test'
+  ...
+# Subtest: sync does nothing without an ERP address
+ok 15 - sync does nothing without an ERP address
+  ---
+  duration_ms: 0.206814
+  type: 'test'
+  ...
+# Subtest: a ticket a staff member closed meanwhile is not reopened or changed
+ok 16 - a ticket a staff member closed meanwhile is not reopened or changed
+  ---
+  duration_ms: 0.612078
+  type: 'test'
+  ...
+# Subtest: cancel endpoint: open ticket -> CANCELLED, unknown 404, bad reference 422
+ok 17 - cancel endpoint: open ticket -> CANCELLED, unknown 404, bad reference 422
+  ---
+  duration_ms: 0.839302
+  type: 'test'
+  ...
+# Subtest: the token guard is off without INTEGRATION_API_TOKEN and refuses a wrong token
+ok 18 - the token guard is off without INTEGRATION_API_TOKEN and refuses a wrong token
+  ---
+  duration_ms: 1.42968
+  type: 'test'
+  ...
+# Subtest: a bad reference is a 422
+ok 19 - a bad reference is a 422
+  ---
+  duration_ms: 0.291159
+  type: 'test'
+  ...
+# Subtest: a retry gets the same ticket back
+ok 20 - a retry gets the same ticket back
+  ---
+  duration_ms: 0.509965
+  type: 'test'
+  ...
+# Subtest: a new order gets a WAITING ticket numbered like the counter's
+ok 21 - a new order gets a WAITING ticket numbered like the counter's
+  ---
+  duration_ms: 0.703128
+  type: 'test'
+  ...
+1..21
+# tests 21
+# suites 0
+# pass 20
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 38582.955876

@@ -25,6 +25,7 @@
     
 import express from "express";
 import "dotenv/config";
+import { assertIntegrationToken } from "./middleware/kioskToken.js";
 import { randomBytes } from "crypto";
 import path from "path";
 import session from "express-session";
@@ -138,6 +139,13 @@ export default app;
 // Exported so the Electron main process can control startup itself.
 export const startServer = (port = PORT) => {
   return new Promise((resolve, reject) => {
+    // a malformed integration token stops start-up, as in the ERP
+    try {
+      assertIntegrationToken();
+    } catch (error) {
+      reject(error);
+      return;
+    }
     const server = app.listen(port, () => {
       console.log(`🔥 XianFire running at http://localhost:${port}`);
       resolve(server);
