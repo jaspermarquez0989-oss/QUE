@@ -1,4 +1,4 @@
-// Setup and field-mapping guide: ../docs/erp-inventory-integration.md
+// Setup and field-mapping guide:yfyffuo ../docs/erp-inventory-integration.md
 export class ErpInventoryError extends Error {
   constructor(message) {
     super(message);
