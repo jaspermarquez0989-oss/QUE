@@ -1,4 +1,5 @@
 import { Op } from "sequelize";
+import { syncKioskTickets } from "../services/kioskSync.js";
 import { sequelize } from "../models/db.js";
 import {
   Prescription,
@@ -24,6 +25,8 @@ const reportDatabaseError = (error) => {
 export const homePage = async (req, res) => {
   try {
     await sequelize.sync();
+    // close kiosk tickets whose order was paid or cancelled in the ERP before drawing the board
+    await syncKioskTickets().catch((error) => console.error("Could not sync kiosk tickets with the ERP:", error));
     const [queues, history] = await Promise.all([
       QueueEntry.findAll({
         where: { createdAt: { [Op.gte]: startOfToday() } },

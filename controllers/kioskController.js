@@ -1,5 +1,6 @@
 import { sequelize } from "../models/db.js";
 import { QueueEntry, QueueStatusHistory } from "../models/queueModel.js";
+import { closeTicket } from "../services/kioskSync.js";
 
 const queueDateStamp = () => {
   const now = new Date();
@@ -58,5 +59,24 @@ export const createKioskTicket = async (req, res) => {
     }
     console.error("Could not create a kiosk queue ticket:", error);
     return res.status(503).json({ error: "Could not create a queue ticket." });
+  }
+};
+
+// POST /api/v1/kiosk-tickets/:reference/cancel   (the pharmacist rejected the kiosk order)
+//   -> 200 { queueNumber, status, kioskOrderReference }; a ticket already closed is left as it is
+export const cancelKioskTicket = async (req, res) => {
+  const reference = String(req.params.reference || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(reference)) {
+    return res.status(422).json({ error: "reference must be 1 to 64 letters, digits, - or _." });
+  }
+  try {
+    const ticket = await QueueEntry.findOne({ where: { kioskOrderReference: reference } });
+    if (!ticket) return res.status(404).json({ error: "No ticket for that kiosk order." });
+    await closeTicket(ticket.id, "CANCELLED", { changedBy: "kiosk", remarks: `Kiosk order ${reference} rejected` });
+    await ticket.reload();
+    return res.status(200).json(ticketJson(ticket));
+  } catch (error) {
+    console.error("Could not cancel a kiosk queue ticket:", error);
+    return res.status(503).json({ error: "Could not cancel the queue ticket." });
   }
 };
