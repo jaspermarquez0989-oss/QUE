@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import inquirer from "inquirer";
 import { User } from "./models/userModel.js";
 import { sequelize } from "./models/db.js";

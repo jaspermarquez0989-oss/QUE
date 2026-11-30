@@ -1,5 +1,6 @@
 import { DataTypes, Sequelize } from "sequelize";
 import { sequelize } from "./models/db.js";
+import { sessionStore } from "./models/sessionStore.js";
 import "./models/userModel.js";
 import {
   Customer,
@@ -9,14 +10,19 @@ import {
   QueueStatusHistory
 } from "./models/queueModel.js";
 
-const database = new Sequelize({
-  dialect: "mysql",
-  host: sequelize.config.host,
-  port: sequelize.config.port,
-  username: sequelize.config.username,
-  password: sequelize.config.password,
-  logging: false
-});
+const shouldCreateDatabase =
+  sequelize.getDialect() === "mysql" && process.env.DB_CREATE_DATABASE !== "false";
+const database = shouldCreateDatabase
+  ? new Sequelize({
+    dialect: "mysql",
+    host: sequelize.config.host,
+    port: sequelize.config.port,
+    username: sequelize.config.username,
+    password: sequelize.config.password,
+    dialectOptions: process.env.DB_SSL === "true" ? { ssl: {} } : undefined,
+    logging: false
+  })
+  : null;
 
 const addColumnIfMissing = async (table, name, definition) => {
   const columns = await sequelize.getQueryInterface().describeTable(table);
@@ -26,10 +32,13 @@ const addColumnIfMissing = async (table, name, definition) => {
 };
 
 try {
-  await database.authenticate();
-  await database.getQueryInterface().createDatabase(sequelize.config.database);
+  if (database) {
+    await database.authenticate();
+    await database.getQueryInterface().createDatabase(sequelize.config.database);
+  }
   await sequelize.authenticate();
   await sequelize.sync();
+  await sessionStore.sync();
 
   await addColumnIfMissing(QueueEntry.getTableName(), "customerId", {
     type: DataTypes.INTEGER,
@@ -56,7 +65,10 @@ try {
   const queueColumns = await sequelize.getQueryInterface().describeTable(
     QueueEntry.getTableName()
   );
-  if (!queueColumns.status.type.includes("SKIPPED")) {
+  if (
+    sequelize.getDialect() === "mysql" &&
+    !queueColumns.status.type.includes("SKIPPED")
+  ) {
     await sequelize.getQueryInterface().changeColumn(QueueEntry.getTableName(), "status", {
       type: DataTypes.ENUM(
         "WAITING",
@@ -107,6 +119,6 @@ try {
   console.error("Migration failed:", error.message);
   process.exitCode = 1;
 } finally {
-  await database.close();
+  if (database) await database.close();
   await sequelize.close();
 }
