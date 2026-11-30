@@ -21,9 +21,15 @@ export const staffLoginPage = (req, res) => {
         return res.status(500).send("Unable to start a login session. Please try again.");
       }
       req.session.csrfToken = randomBytes(32).toString("hex");
-      res.render("staff-login", {
-        title: "Staff Sign In",
-        csrfToken: req.session.csrfToken
+      req.session.save((saveError) => {
+        if (saveError) {
+          console.error("Could not save staff login session:", saveError);
+          return res.status(500).send("Unable to start a login session. Please try again.");
+        }
+        res.render("staff-login", {
+          title: "Staff Sign In",
+          csrfToken: req.session.csrfToken
+        });
       });
     });
     return;

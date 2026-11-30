@@ -53,6 +53,8 @@ if (!sessionSecret) {
 if (process.env.TRUST_PROXY) {
   const proxies = Number(process.env.TRUST_PROXY);
   app.set("trust proxy", Number.isNaN(proxies) ? process.env.TRUST_PROXY : proxies);
+} else if (process.env.VERCEL === "1") {
+  app.set("trust proxy", 1);
 }
 
 // Secure cookie by default in production; SESSION_COOKIE_SECURE=true|false overrides it.
