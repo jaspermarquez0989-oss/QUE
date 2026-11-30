@@ -168,29 +168,28 @@ If the queue runs on a different VPS from the ERP, that VPS needs its own tunnel
 
 ## Deploying on Render
 
-The Render Blueprint in [`render.yaml`](../render.yaml) creates the Docker web service and configures
-its health check, secure sessions, and startup migration. Render's managed databases are PostgreSQL;
-this application uses MySQL, so provision a reachable MySQL database with a separate provider before
-deploying. The database must already exist, and its user must be allowed to create and modify tables.
+The Render Blueprint in [`render.yaml`](../render.yaml) creates the Docker web service and a managed
+PostgreSQL database, and configures the health check, secure sessions, and startup migration. The
+app continues to use MySQL by default for local and Docker deployments; on Render it uses PostgreSQL
+through `DATABASE_URL`.
 
-1. Provision a MySQL database with persistent storage. Allow connections from the Render service's
-   outbound IP addresses in the database provider's firewall. Keep the host, port, database name,
-   username, and password available.
-2. In Render, choose **New → Blueprint**, connect this repository, and deploy its `render.yaml`.
-   The Blueprint prompts for the external database connection values and the ERP settings.
-3. Set `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` to the database provider's values.
-   `DB_PORT` defaults to `3306`. `DB_SSL=true` enables TLS with certificate verification; set it to
-   `false` only if the database provider does not support TLS.
-4. Set `ERP_API_BASE_URL` to the HTTPS address of the deployed Pharma Vault API and `ERP_API_TOKEN`
-   to the same token configured as `INTEGRATION_API_TOKEN` in Pharma Vault. The integration uses
-   the default API path and response mapping documented in
-   [`erp-inventory-integration.md`](./erp-inventory-integration.md).
-5. Wait for the service health check to pass, then open the Render service URL. Create the first
-   staff account with `node createStaff.js` from the Render Shell (available for paid web services),
-   or run it locally with the same database environment variables if your database permits your
-   machine's IP address.
+This Blueprint intentionally uses Render's **free** plans for a disposable test deployment. Free
+web services spin down after 15 minutes without traffic, and free Render Postgres databases expire
+30 days after creation. Do not store real customer or prescription records in this test deployment.
+Use persistent paid hosting and backups before any production use.
 
-The Render deployment sets `DB_CREATE_DATABASE=false` because managed MySQL users commonly cannot
-create databases. The database must be created with the provider before the first deploy; the app's
-startup migration then creates and updates its tables. Keep the generated `SESSION_SECRET` stable
-across deploys. The queue resets staff sessions after a deploy because sessions are held in memory.
+1. In Render, choose **New → Blueprint**, connect this repository, and deploy its `render.yaml`
+   into the `QUE` project. The Blueprint creates both resources in Oregon and links the app to the
+   database using its private connection string.
+2. Wait for the web service health check to pass, then open the Render service URL. Since free web
+   services do not provide Shell access, create the first staff account locally by running
+   `node createStaff.js` with the database URL in your local environment and the database provider's
+   external connection details. Keep those credentials private.
+3. When Pharma Vault is ready, set `ERP_API_BASE_URL` and `ERP_API_TOKEN` in the Render service's
+   environment settings. The token must match the ERP's `INTEGRATION_API_TOKEN`; the integration
+   uses the defaults documented in [`erp-inventory-integration.md`](./erp-inventory-integration.md).
+   Until then, medicine validation and prescription flows that require it fail closed.
+
+The Render deployment sets `DB_CREATE_DATABASE=false`: Render creates the database, and the app's
+startup migration creates and updates its tables. Keep the generated `SESSION_SECRET` stable across
+deploys. The queue resets staff sessions after a deploy because sessions are held in memory.

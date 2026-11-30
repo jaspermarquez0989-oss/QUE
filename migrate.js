@@ -9,7 +9,8 @@ import {
   QueueStatusHistory
 } from "./models/queueModel.js";
 
-const shouldCreateDatabase = process.env.DB_CREATE_DATABASE !== "false";
+const shouldCreateDatabase =
+  sequelize.getDialect() === "mysql" && process.env.DB_CREATE_DATABASE !== "false";
 const database = shouldCreateDatabase
   ? new Sequelize({
     dialect: "mysql",
@@ -57,7 +58,10 @@ try {
   const queueColumns = await sequelize.getQueryInterface().describeTable(
     QueueEntry.getTableName()
   );
-  if (!queueColumns.status.type.includes("SKIPPED")) {
+  if (
+    sequelize.getDialect() === "mysql" &&
+    !queueColumns.status.type.includes("SKIPPED")
+  ) {
     await sequelize.getQueryInterface().changeColumn(QueueEntry.getTableName(), "status", {
       type: DataTypes.ENUM(
         "WAITING",
