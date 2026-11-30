@@ -165,3 +165,30 @@ If the queue runs on a different VPS from the ERP, that VPS needs its own tunnel
 | `ERP inventory returned HTTP 503` | The ERP has no `INTEGRATION_API_TOKEN`: set it in the ERP's `.env.production` and `pvc up -d` there. |
 | Queue times are 8 hours off, or "today" starts at the wrong hour | `APP_TIMEZONE` is wrong or missing. Fix it and `qc up -d`. |
 | Everyone was signed out | Sessions live in the app's memory, so a restart or deploy signs staff out. They sign in again. |
+
+## Deploying on Render
+
+The Render Blueprint in [`render.yaml`](../render.yaml) creates the Docker web service and configures
+its health check, secure sessions, and startup migration. Render's managed databases are PostgreSQL;
+this application uses MySQL, so provision a reachable MySQL database with a separate provider before
+deploying. The database must already exist, and its user must be allowed to create and modify tables.
+
+1. Provision a MySQL database with persistent storage. Allow connections from the Render service's
+   outbound IP addresses in the database provider's firewall. Keep the host, port, database name,
+   username, and password available.
+2. In Render, choose **New → Blueprint**, connect this repository, and deploy its `render.yaml`.
+   The Blueprint prompts for the external database connection values and the ERP settings.
+3. Set `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` to the database provider's values.
+   `DB_PORT` defaults to `3306`. `DB_SSL=true` enables TLS with certificate verification; set it to
+   `false` only if the database provider does not support TLS.
+4. Set `ERP_API_BASE_URL` to the HTTPS address of the deployed Pharma Vault API and `ERP_API_TOKEN`
+   to the same token configured as `INTEGRATION_API_TOKEN` in Pharma Vault. The integration uses
+   the default API path and response mapping documented in
+   [`erp-inventory-integration.md`](./erp-inventory-integration.md).
+5. Wait for the service health check to pass, then open the Render service URL and create the first
+   staff account from the Render Shell with `node createStaff.js`.
+
+The Render deployment sets `DB_CREATE_DATABASE=false` because managed MySQL users commonly cannot
+create databases. The database must be created with the provider before the first deploy; the app's
+startup migration then creates and updates its tables. Keep the generated `SESSION_SECRET` stable
+across deploys. The queue resets staff sessions after a deploy because sessions are held in memory.

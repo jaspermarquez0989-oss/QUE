@@ -9,14 +9,17 @@ import {
   QueueStatusHistory
 } from "./models/queueModel.js";
 
-const database = new Sequelize({
-  dialect: "mysql",
-  host: sequelize.config.host,
-  port: sequelize.config.port,
-  username: sequelize.config.username,
-  password: sequelize.config.password,
-  logging: false
-});
+const createDatabase = process.env.DB_CREATE_DATABASE !== "false";
+const database = createDatabase
+  ? new Sequelize({
+    dialect: "mysql",
+    host: sequelize.config.host,
+    port: sequelize.config.port,
+    username: sequelize.config.username,
+    password: sequelize.config.password,
+    logging: false
+  })
+  : null;
 
 const addColumnIfMissing = async (table, name, definition) => {
   const columns = await sequelize.getQueryInterface().describeTable(table);
@@ -26,8 +29,10 @@ const addColumnIfMissing = async (table, name, definition) => {
 };
 
 try {
-  await database.authenticate();
-  await database.getQueryInterface().createDatabase(sequelize.config.database);
+  if (database) {
+    await database.authenticate();
+    await database.getQueryInterface().createDatabase(sequelize.config.database);
+  }
   await sequelize.authenticate();
   await sequelize.sync();
 
@@ -102,6 +107,6 @@ try {
   console.error("Migration failed:", error.message);
   process.exitCode = 1;
 } finally {
-  await database.close();
+  if (database) await database.close();
   await sequelize.close();
 }
