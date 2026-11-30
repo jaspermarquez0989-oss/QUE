@@ -9,14 +9,15 @@ import {
   QueueStatusHistory
 } from "./models/queueModel.js";
 
-const createDatabase = process.env.DB_CREATE_DATABASE !== "false";
-const database = createDatabase
+const shouldCreateDatabase = process.env.DB_CREATE_DATABASE !== "false";
+const database = shouldCreateDatabase
   ? new Sequelize({
     dialect: "mysql",
     host: sequelize.config.host,
     port: sequelize.config.port,
     username: sequelize.config.username,
     password: sequelize.config.password,
+    dialectOptions: process.env.DB_SSL === "true" ? { ssl: {} } : undefined,
     logging: false
   })
   : null;

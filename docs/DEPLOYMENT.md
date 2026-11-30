@@ -185,8 +185,10 @@ deploying. The database must already exist, and its user must be allowed to crea
    to the same token configured as `INTEGRATION_API_TOKEN` in Pharma Vault. The integration uses
    the default API path and response mapping documented in
    [`erp-inventory-integration.md`](./erp-inventory-integration.md).
-5. Wait for the service health check to pass, then open the Render service URL and create the first
-   staff account from the Render Shell with `node createStaff.js`.
+5. Wait for the service health check to pass, then open the Render service URL. Create the first
+   staff account with `node createStaff.js` from the Render Shell (available for paid web services),
+   or run it locally with the same database environment variables if your database permits your
+   machine's IP address.
 
 The Render deployment sets `DB_CREATE_DATABASE=false` because managed MySQL users commonly cannot
 create databases. The database must be created with the provider before the first deploy; the app's
