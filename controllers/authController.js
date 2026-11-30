@@ -1,4 +1,4 @@
-import bcrypt from "bcrypt";
+import bcrypt from "bcryptjs";
 import { randomBytes, timingSafeEqual } from "crypto";
 import { User } from "../models/userModel.js";
 import { sequelize } from "../models/db.js";

@@ -1,6 +1,6 @@
 # Production image for the pharmacy queue. Built and run by compose.prod.yaml.
 
-# --- dependencies: bcrypt is a native module; build tools are here in case no prebuilt binary fits ---
+# --- dependencies: build tools are available for packages with native add-ons ---
 FROM node:24-bookworm-slim AS deps
 
 WORKDIR /app
