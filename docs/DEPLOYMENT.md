@@ -166,30 +166,42 @@ If the queue runs on a different VPS from the ERP, that VPS needs its own tunnel
 | Queue times are 8 hours off, or "today" starts at the wrong hour | `APP_TIMEZONE` is wrong or missing. Fix it and `qc up -d`. |
 | Everyone was signed out | Sessions live in the app's memory, so a restart or deploy signs staff out. They sign in again. |
 
-## Deploying on Render
+## Deploying on Vercel
 
-The Render Blueprint in [`render.yaml`](../render.yaml) creates the Docker web service and a managed
-PostgreSQL database, and configures the health check, secure sessions, and startup migration. The
-app continues to use MySQL by default for local and Docker deployments; on Render it uses PostgreSQL
-through `DATABASE_URL`.
+Vercel runs the Express app in a serverless function. The root `index.js` exports the app, and
+[`vercel.json`](../vercel.json) includes the Handlebars views and runs the schema migration during
+each deployment build. Vercel serves files in `public/` through its CDN; `express.static()` does not
+serve them on Vercel.
 
-This Blueprint intentionally uses Render's **free** plans for a disposable test deployment. Free
-web services spin down after 15 minutes without traffic, and free Render Postgres databases expire
-30 days after creation. Do not store real customer or prescription records in this test deployment.
-Use persistent paid hosting and backups before any production use.
+Use the Neon **Free** plan for a test deployment only. This queue handles customer and prescription
+information: do not enter real records until the hosting and database providers, access controls,
+retention, and backups have been reviewed for your privacy and compliance requirements.
 
-1. In Render, choose **New → Blueprint**, connect this repository, and deploy its `render.yaml`
-   into the `QUE` project. The Blueprint creates both resources in Oregon and links the app to the
-   database using its private connection string.
-2. Wait for the web service health check to pass, then open the Render service URL. Since free web
-   services do not provide Shell access, create the first staff account locally by running
-   `node createStaff.js` with the database URL in your local environment and the database provider's
-   external connection details. Keep those credentials private.
-3. When Pharma Vault is ready, set `ERP_API_BASE_URL` and `ERP_API_TOKEN` in the Render service's
-   environment settings. The token must match the ERP's `INTEGRATION_API_TOKEN`; the integration
-   uses the defaults documented in [`erp-inventory-integration.md`](./erp-inventory-integration.md).
-   Until then, medicine validation and prescription flows that require it fail closed.
+1. Import this GitHub repository into Vercel as a new project. Keep the repository root as the
+   project root.
+2. From the Vercel Marketplace, install the Neon integration, create a database on its Free plan,
+   and connect it to this project. Make sure `DATABASE_URL` is available to the Production and
+   Preview environments. Add `DB_DIALECT=postgres` and a long random `SESSION_SECRET` to those
+   environments as well. Keep `SESSION_SECRET` stable across deployments.
+3. Deploy the project. The configured build command runs `npm run migrate` against the connected
+   database before Vercel builds the Express function. The migration creates the application tables
+   and the PostgreSQL-backed session table.
+4. Create the first staff account from a trusted local machine after linking the Vercel project:
 
-The Render deployment sets `DB_CREATE_DATABASE=false`: Render creates the database, and the app's
-startup migration creates and updates its tables. Keep the generated `SESSION_SECRET` stable across
-deploys. The queue resets staff sessions after a deploy because sessions are held in memory.
+   ```powershell
+   npx vercel@latest env pull .env.vercel --environment=production
+   $env:DOTENV_CONFIG_PATH = ".env.vercel"
+   npm run create:staff
+   Remove-Item Env:DOTENV_CONFIG_PATH
+   ```
+
+   The command prompts for staff details and a password; do not put credentials in the repository
+   or chat. The `.env.vercel` file contains production secrets and must remain private.
+5. Set `ERP_API_BASE_URL` and `ERP_API_TOKEN` in Vercel when Pharma Vault is available. The token
+   must match the ERP's `INTEGRATION_API_TOKEN`; see
+   [`erp-inventory-integration.md`](./erp-inventory-integration.md). Until then, medicine
+   validation and prescription flows that require the ERP fail closed.
+
+Vercel-backed sessions are stored in PostgreSQL so staff authentication survives function
+restarts. The generated upload middleware writes to local disk and is not durable on Vercel; use
+object storage before adding upload routes.

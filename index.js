@@ -30,10 +30,11 @@ import path from "path";
 import session from "express-session";
 import flash from "connect-flash";
 import router from "./routes/index.js";
-import fs from 'fs';
+import { readdir, readFile } from "node:fs/promises";
 import hbs from "hbs";
 import { fileURLToPath, pathToFileURL } from "url";
 import { dirname } from "path";
+import { sessionStore } from "./models/sessionStore.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -67,7 +68,7 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(process.cwd(), "public")));
 
-app.use(session({
+const sessionOptions = {
   name: "pharmacy.sid",
   secret: sessionSecret,
   resave: false,
@@ -79,7 +80,13 @@ app.use(session({
     secure: secureCookie,
     maxAge: 8 * 60 * 60 * 1000
   }
-}));
+};
+
+if (process.env.VERCEL === "1") {
+  sessionOptions.store = sessionStore;
+}
+
+app.use(session(sessionOptions));
 app.use(flash());
 
 app.engine("xian", async (filePath, options, callback) => {
@@ -110,28 +117,16 @@ app.use((req, res, next) => {
 app.set("views", path.join(__dirname, "views"));
 app.set("view engine", "xian");
 const partialsDir = path.join(__dirname, "views/partials");
-fs.readdir(partialsDir, (err, files) => {
-  if (err) {
-    console.error("❌ Could not read partials directory:", err);
-    return;
-  }
-
-   files
-    .filter(file => file.endsWith('.xian'))
-    .forEach(file => {
-      const partialName = file.replace('.xian', ''); 
-      const fullPath = path.join(partialsDir, file);
-
-      fs.readFile(fullPath, 'utf8', (err, content) => {
-        if (err) {
-          console.error(`❌ Failed to read partial: ${file}`, err);
-          return;
-        }
-        hbs.registerPartial(partialName, content);
-        
-      });
-    });
-});
+const partialFiles = await readdir(partialsDir);
+await Promise.all(
+  partialFiles
+    .filter((file) => file.endsWith(".xian"))
+    .map(async (file) => {
+      const partialName = file.replace(".xian", "");
+      const content = await readFile(path.join(partialsDir, file), "utf8");
+      hbs.registerPartial(partialName, content);
+    })
+);
 
 app.use("/", router);
 

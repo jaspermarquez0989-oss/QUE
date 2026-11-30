@@ -1,5 +1,6 @@
 import { DataTypes, Sequelize } from "sequelize";
 import { sequelize } from "./models/db.js";
+import { sessionStore } from "./models/sessionStore.js";
 import "./models/userModel.js";
 import {
   Customer,
@@ -37,6 +38,7 @@ try {
   }
   await sequelize.authenticate();
   await sequelize.sync();
+  await sessionStore.sync();
 
   await addColumnIfMissing(QueueEntry.getTableName(), "customerId", {
     type: DataTypes.INTEGER,
