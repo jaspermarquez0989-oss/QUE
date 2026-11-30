@@ -25,14 +25,17 @@
     */
     
 import { Sequelize } from "sequelize";
+import pg from "pg";
 import "dotenv/config";
 
 const dialect = process.env.DB_DIALECT || "mysql";
 const dialectOptions = process.env.DB_SSL === "true" ? { ssl: {} } : undefined;
+const dialectModule = dialect === "postgres" ? pg : undefined;
 
 export const sequelize = process.env.DATABASE_URL
   ? new Sequelize(process.env.DATABASE_URL, {
     dialect,
+    dialectModule,
     dialectOptions
   })
   : new Sequelize(
@@ -43,6 +46,7 @@ export const sequelize = process.env.DATABASE_URL
       host: process.env.DB_HOST || "localhost",
       port: Number(process.env.DB_PORT || 3306),
       dialect,
+      dialectModule,
       dialectOptions
     }
   );
